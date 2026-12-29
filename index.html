@@ -1,0 +1,76 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>منصة الطلاب</title>
+<style>:root{color-scheme:light dark}body{font-family:Tahoma,sans-serif;max-width:640px;margin:auto;padding:14px;background:light-dark(#f3f1ff,#100d24)}
+h1{color:#7a5cff}.c{background:light-dark(#fff,#1b1738);border-radius:16px;padding:12px;margin:10px 0}
+input,select,button{font:inherit;border-radius:10px;border:1px solid #8884;padding:8px;margin:3px}input,select{width:95%}button{background:#5b3df5;color:#fff;cursor:pointer}#qr,.q{background:#fff;padding:12px;width:max-content}</style></head>
+<body><h1>🎓 منصة الطلاب</h1><p id="msg"></p><div id="v"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+// حطي بيانات مشروعك هنا
+const db=supabase.createClient('PROJECT_URL','ANON_KEY');
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const day=()=>new Date().toLocaleDateString('en-CA'),month=()=>day().slice(0,7),say=t=>$('#msg').textContent=t;
+let teacher,D={},pick;
+const ok=r=>{if(r.error){say('⚠️ '+r.error.message);throw r.error}return r.data};
+const login=()=>$('#v').innerHTML=`<div class="c"><input id="em" type="email" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر"><button data-a="in">دخول</button><button data-a="up">حساب جديد</button></div>`;
+async function load(){
+ const {data:{session}}=await db.auth.getSession();if(!session)return login();
+ teacher=ok(await db.rpc('is_teacher'));
+ for(const t of ['students','attendance','payments','lessons'])D[t]=ok(await db.from(t).select());
+ draw();
+}
+const has=(t,id,k,v)=>D[t].some(r=>r.student_id==id&&r[k]==v);
+const lessons=()=>D.lessons.map(l=>`<div class="c">${esc(l.kind)} — <b>${esc(l.title)}</b> <small>${esc(l.grp)}</small><br><button data-a="open" data-id="${l.id}">فتح</button>${teacher?`<button data-a="rm" data-id="${l.id}">حذف</button>`:''}</div>`).join('');
+function card(s){
+ const paid=has('payments',s.id,'month',month());
+ return `<div class="c"><h2>${esc(s.name)}</h2><p>${paid?'✅ دافع الشهر':'❌ لسه مدفعش'} · ${has('attendance',s.id,'day',day())?'✅ حاضر':'⏳ متسجلش'}</p><div class="q" data-q="${s.id}"></div>${teacher?`${paid?'':`<button data-a="pay" data-id="${s.id}">💰 دفع</button>`}<button data-a="att" data-id="${s.id}">حضور</button><button data-a="hw" data-id="${s.id}">📝 مسلّمش الواجب</button>`:''}</div>`;
+}
+function draw(){
+ const out='<button data-a="out">خروج</button>';
+ if(!teacher){const s=D.students[0];$('#v').innerHTML=(s?card(s)+lessons():'<p>إيميلك لسه متسجلش عند المدرسة</p>')+out}
+ else{const s=D.students.find(x=>x.id==pick);
+ $('#v').innerHTML=`<div class="c">📷 صوّري الكارت <input id="cam" type="file" accept="image/*" capture="environment"></div>${s?card(s):''}
+ <div class="c"><b>طالب جديد</b><input id="n" placeholder="الاسم"><input id="ph" placeholder="واتساب ولي الأمر"><input id="se" type="email" placeholder="إيميل الطالب"><input id="g" placeholder="المجموعة"><button data-a="add">إضافة</button></div>
+ <div class="c"><b>الغياب</b><input id="ag" placeholder="المجموعة"><button data-a="abs">📣 بلّغ أهالي غايبين المجموعة</button></div>
+ <div class="c">${D.students.map(x=>`<button data-a="show" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+ <div class="c"><b>درس جديد</b><select id="k"><option>فيديو</option><option>PDF</option><option>واجب</option></select><input id="t" placeholder="العنوان"><input id="lg" placeholder="المجموعة (فاضي = الكل)"><input id="f" type="file" accept="video/*,application/pdf"><input id="u" placeholder="أو لينك"><button data-a="les">رفع</button></div>${lessons()}${out}`}
+ document.querySelectorAll('[data-q]').forEach(e=>new QRCode(e,{text:e.dataset.q,width:150,height:150}));
+}
+async function attend(id){
+ if(!D.students.some(s=>s.id==id))return say('⚠️ كود غير معروف');
+ ok(await db.from('attendance').upsert({student_id:id,day:day()}));pick=id;await load();
+}
+async function notify(ids,kind){
+ say('جاري الإرسال…');const r=ok(await db.functions.invoke('notify',{body:{ids,kind,day:day()}}));
+ say(`اتبعت ${r.sent}، فشل ${r.failed}`);
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;const {a,id}=b.dataset;say('');b.disabled=true;
+ try{
+  if(a=='in'){ok(await db.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value}));await load()}
+  if(a=='up'){ok(await db.auth.signUp({email:$('#em').value,password:$('#pw').value,options:{emailRedirectTo:location.origin}}));say('افتحي إيميلك وأكدي الحساب')}
+  if(a=='out'){await db.auth.signOut();location.reload()}
+  if(a=='show'){pick=id;draw();scrollTo(0,0)}
+  if(a=='att')await attend(id);
+  if(a=='pay'){ok(await db.from('payments').upsert({student_id:id,month:month()}));await load()}
+  if(a=='hw')await notify([id],'homework');
+  if(a=='abs'){const ids=D.students.filter(s=>s.grp==$('#ag').value.trim()&&!has('attendance',s.id,'day',day())).map(s=>s.id);
+   if(!ids.length)say('مفيش غياب (اتأكدي من اسم المجموعة)');else if(confirm(`إرسال لـ${ids.length} ولي أمر؟`))await notify(ids,'absent')}
+  if(a=='add'){ok(await db.from('students').insert({name:$('#n').value.trim(),phone:$('#ph').value.trim(),email:$('#se').value.trim().toLowerCase()||null,grp:$('#g').value.trim()}));await load()}
+  if(a=='les'){const f=$('#f').files[0];let path=null;
+   if(f){path=crypto.randomUUID()+'.'+f.name.split('.').pop();say('جاري الرفع…');ok(await db.storage.from('files').upload(path,f))}
+   ok(await db.from('lessons').insert({title:$('#t').value,kind:$('#k').value,grp:$('#lg').value.trim(),path,url:$('#u').value.trim()||null}));say('');await load()}
+  if(a=='rm'&&confirm('حذف؟')){const l=D.lessons.find(x=>x.id==id);if(l.path)ok(await db.storage.from('files').remove([l.path]));ok(await db.from('lessons').delete().eq('id',id));await load()}
+  if(a=='open'){const l=D.lessons.find(x=>x.id==id);const url=l.path?ok(await db.storage.from('files').createSignedUrl(l.path,3600)).signedUrl:l.url;
+   if(url?.startsWith('https://'))location.href=url}
+ }catch(x){console.error(x)}finally{b.disabled=false}
+});
+document.addEventListener('change',async e=>{
+ if(e.target.id!='cam'||!e.target.files[0])return;
+ const i=await createImageBitmap(e.target.files[0]),k=Math.min(1,1000/i.width),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;
+ const x=c.getContext('2d');x.drawImage(i,0,0,c.width,c.height);const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+ r?attend(r.data):say('⚠️ الكود مش واضح');
+});
+load();
+</script></body></html>
