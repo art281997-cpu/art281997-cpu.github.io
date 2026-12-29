@@ -1,21 +1,22 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>منصة الطلاب</title>
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>أكاديمية برمجها</title>
 <style>:root{color-scheme:light dark}body{font-family:Tahoma,sans-serif;max-width:640px;margin:auto;padding:14px;background:light-dark(#f3f1ff,#100d24)}
-h1{color:#7a5cff}.c{background:light-dark(#fff,#1b1738);border-radius:16px;padding:12px;margin:10px 0}
+h1{background:linear-gradient(120deg,#5b3df5,#e0489e);color:#fff;border-radius:20px;padding:18px;text-align:center}.c{background:light-dark(#fff,#1b1738);border-radius:16px;padding:12px;margin:10px 0}
 input,select,button{font:inherit;border-radius:10px;border:1px solid #8884;padding:8px;margin:3px}input,select{width:95%}button{background:#5b3df5;color:#fff;cursor:pointer}#qr,.q{background:#fff;padding:12px;width:max-content}</style></head>
-<body><h1>🎓 منصة الطلاب</h1><p id="msg"></p><div id="v"></div>
+<body><h1>🎓 أكاديمية برمجها</h1><p id="msg">جاري التحميل…</p><div id="v"></div>
+<script>onerror=()=>{document.getElementById("msg").textContent="⚠️ الصفحة محملتش كاملة، اتأكدي من النت واعملي تحديث"}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
 // حطي بيانات مشروعك هنا
-const db=supabase.createClient('PROJECT_URL','ANON_KEY');
+const db=supabase.createClient('https://rdqajfpcbtcjlrqnfhpv.supabase.co','sb_publishable_HJZ93kPMzxAls_cZbIpfDg_BmoLUC1z');
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const day=()=>new Date().toLocaleDateString('en-CA'),month=()=>day().slice(0,7),say=t=>$('#msg').textContent=t;
 let teacher,D={},pick;
 const ok=r=>{if(r.error){say('⚠️ '+r.error.message);throw r.error}return r.data};
 const login=()=>$('#v').innerHTML=`<div class="c"><input id="em" type="email" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر"><button data-a="in">دخول</button><button data-a="up">حساب جديد</button></div>`;
 async function load(){
- const {data:{session}}=await db.auth.getSession();if(!session)return login();
+ const {data:{session}}=await db.auth.getSession();say("");if(!session)return login();
  teacher=ok(await db.rpc('is_teacher'));
  for(const t of ['students','attendance','payments','lessons'])D[t]=ok(await db.from(t).select());
  draw();
